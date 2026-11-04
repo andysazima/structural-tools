@@ -1,6 +1,6 @@
 """Generate shapes.js for the browser LTB calculator from steelpy.
 
-The Python side reads steelpy live (see steel.database.get_section); the browser
+The Python side reads steelpy live (see steel.Section.from_shape); the browser
 can't, so this emits a static JS object with the same fundamental properties.
 Re-run whenever you bump the steelpy / AISC database version.
 
