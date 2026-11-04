@@ -63,6 +63,24 @@ class Section:
     raw: Any = field(default=None, repr=False)
     aisc_flexure_section: ClassVar[str] = ""
 
+    def __getattr__(self, name: str) -> Any:
+        """Fall back to the raw steelpy object for any property not mapped
+        to a field, e.g. `section.d`, `section.bf`, `section.tw`.
+        Only called when normal attribute lookup fails.
+        """
+        # Guard against recursion before `raw` is set (e.g. copy/pickle).
+        if name.startswith("_") or name == "raw":
+            raise AttributeError(name)
+        raw = self.__dict__.get("raw")
+        if raw is None:
+            raise AttributeError(f"{type(self).__name__!r} object has no attribute {name!r}")
+        try:
+            return getattr(raw, name)
+        except AttributeError:
+            raise AttributeError(
+                f"{type(self).__name__!r} object has no attribute {name!r} (not on steelpy shape either)"
+            ) from None
+
     @staticmethod
     def _base_kwargs(s: Any, designation: str) -> dict:
         """Universal properties common to every steelpy shape.
