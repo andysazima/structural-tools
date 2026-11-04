@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass, field
 from math import sqrt
 from typing import Any, ClassVar
@@ -80,6 +81,18 @@ class Section:
             raise AttributeError(
                 f"{type(self).__name__!r} object has no attribute {name!r} (not on steelpy shape either)"
             ) from None
+
+    def __deepcopy__(self, memo: dict) -> "Section":
+        """Deep-copy fields but share `raw`: steelpy objects can't be
+        deep-copied (their __getattr__ recurses), and they are read-only
+        reference data anyway.
+        """
+        cls = type(self)
+        new = cls.__new__(cls)
+        memo[id(self)] = new
+        for k, v in self.__dict__.items():
+            new.__dict__[k] = v if k == "raw" else copy.deepcopy(v, memo)
+        return new
 
     @staticmethod
     def _base_kwargs(s: Any, designation: str) -> dict:
