@@ -58,11 +58,7 @@ class Runtime:
         """
         return None if self.path is None else self.path.name
 
-    def image_path(
-        self,
-        name: str,
-        extension: str = ".png",
-    ) -> str:
+    def image_path(self, name: str, extension: str = ".png", use_filename_as_identifier: bool = False) -> str:
         """
         Generate a calculation-specific image path.
 
@@ -73,7 +69,10 @@ class Runtime:
         Returns:
             Relative image path.
         """
-        return f"images/{self.identifier}_{name}{extension}"
+        if use_filename_as_identifier:
+            return f"images/{self.identifier}_{name}{extension}"
+        else:
+            return f"images/{name}{extension}"
 
 
 runtime = Runtime(
