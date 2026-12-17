@@ -77,6 +77,8 @@ def run_nbconvert(output_type: str, notebook_path: Path, template: str, generate
         output_type,
         f"--template={template}",
         f"--TemplateExporter.extra_template_basedirs={str(TEMPLATE_DIR)}",
+        # lets templates `include` shared files in TEMPLATE_DIR (e.g. fonts.tex.j2)
+        f"--TemplateExporter.extra_template_paths={str(TEMPLATE_DIR)}",
         str(notebook_path),
     ]
 

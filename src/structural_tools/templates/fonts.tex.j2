@@ -1,0 +1,46 @@
+((=- Font setup shared by every structural_tools LaTeX template (XeLaTeX).
+
+Text: Helvetica Neue when installed (macOS ships it), otherwise TeX Gyre
+Heros, the free Helvetica clone bundled with TeX Live -- so a build never
+depends on a system font being present.
+
+Math: STIX Two, a Times-derived serif (the classic Helvetica + Times
+pairing), scaled to Helvetica's tall x-height so inline math doesn't look
+small next to the text. Frontmatter `math_font: sans` instead takes math
+letters and digits from the text face, over STIX Two symbols.
+
+Mono: Inconsolata (bundled with TeX Live).
+-=))
+        \defaultfontfeatures{Scale=MatchUppercase}
+        \IfFontExistsTF{Helvetica Neue}{
+            \setmainfont{Helvetica Neue}[Scale=1.0]
+            \setsansfont{Helvetica Neue}[Scale=1.0]
+        }{
+            \setmainfont{texgyreheros}[
+                Extension=.otf, UprightFont=*-regular, BoldFont=*-bold,
+                ItalicFont=*-italic, BoldItalicFont=*-bolditalic, Scale=1.0]
+            \setsansfont{texgyreheros}[
+                Extension=.otf, UprightFont=*-regular, BoldFont=*-bold,
+                ItalicFont=*-italic, BoldItalicFont=*-bolditalic, Scale=1.0]
+        }
+
+        \setmathfont{STIXTwoMath-Regular.otf}[slash-delimiter=frac, Scale=MatchLowercase]
+        ((* if nb.metadata.get('math_font', 'serif') == 'sans' *))
+        % Latin letters and digits from the text face; Greek stays in STIX Two
+        % (Helvetica's italic has no Greek, so phi etc. would be missing).
+        \IfFontExistsTF{Helvetica Neue}{
+            \setmathfont{Helvetica Neue}[range=up/{Latin,latin,num}]
+            \setmathfont{Helvetica Neue Italic}[range=it/{Latin,latin}]
+            \setmathfont{Helvetica Neue Bold}[range=bfup/{Latin,latin,num}]
+            \setmathfont{Helvetica Neue Bold Italic}[range=bfit/{Latin,latin}]
+        }{
+            \setmathfont{texgyreheros-regular.otf}[range=up/{Latin,latin,num}]
+            \setmathfont{texgyreheros-italic.otf}[range=it/{Latin,latin}]
+            \setmathfont{texgyreheros-bold.otf}[range=bfup/{Latin,latin,num}]
+            \setmathfont{texgyreheros-bolditalic.otf}[range=bfit/{Latin,latin}]
+        }
+        ((* endif *))
+        \setmathfont{latinmodern-math.otf}[range=\checkmark, Scale=MatchLowercase]
+
+        \setmonofont{Inconsolatazi4}[
+            Extension=.otf, UprightFont=*-Regular, BoldFont=*-Bold]

@@ -106,21 +106,7 @@ override this.-=))
         \usepackage{fontspec}
         \usepackage{unicode-math}
 
-        % \setmainfont{Cambria}
-        \setmainfont{Calibri}
-        \defaultfontfeatures{Scale=MatchUppercase}
-
-        \setsansfont{Calibri}
-
-        \setmathfont{Cambria Math}
-        \setmathfont[slash-delimiter=frac]{Cambria Math}
-        \setmathfont[range=up]{Cambria}
-        \setmathfont[range=it]{Calibri Italic}
-        \setmathfont[range=bfup]{Calibri Bold}
-        \setmathfont[range=bfit]{Calibri Bold Italic}
-        \setmathfont[range=\checkmark]{Latin Modern Math}
-
-        \setmonofont{Consolas}
+        ((* include 'fonts.tex.j2' *))
     \fi
 
     ((* endblock packages *))
