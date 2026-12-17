@@ -90,6 +90,8 @@ def display_table(
                 styler = styler.apply(function, axis)
 
         styler = styler.format_index(escape="latex-math", axis=0)
+        # Column headers too: a bare underscore (e.g. "C_b min") is a LaTeX error outside math mode.
+        styler = styler.format_index(escape="latex-math", axis=1)
 
         if "caption" in kwargs and isinstance(kwargs["caption"], str):
             kwargs["caption"] = kwargs["caption"].replace("_", r"\_")
