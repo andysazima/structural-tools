@@ -9,6 +9,9 @@ import shutil
 import nbformat
 import yaml
 import re
+import json
+
+from structural_tools.scripts.background import DEFAULT_BACKGROUND, build_calc_pad, resolve_background
 
 
 # point nbconvert at your package templates
@@ -20,16 +23,32 @@ def extract_yaml_frontmatter(cell_source: str):
     Extract YAML frontmatter from a markdown cell.
     Returns dict or empty dict if none found.
     """
-    match = re.match(r"^---\n(.*?)\n---\s*", cell_source, re.DOTALL)
+    match = re.match(r"^\s*---\r?\n(.*?)\r?\n---\s*", cell_source, re.DOTALL)
     if not match:
         return {}
 
-    return yaml.safe_load(match.group(1)) or {}
+    meta = yaml.safe_load(match.group(1)) or {}
+    # YAML turns e.g. `date: 2026-11-04` into a date object; notebook
+    # metadata must be JSON, so stringify anything that isn't.
+    return json.loads(json.dumps(meta, default=str))
 
 
-def check_for_kpff_background():
-    template_pdf = TEMPLATE_DIR / "kpff_calc_pad_letter_vertical_no_grid.pdf"
-    shutil.copy(template_pdf, ".")
+def apply_calc_pad(nb: nbformat.NotebookNode, notebook_path: Path, background: str | None, grid: bool) -> None:
+    """Store the calc-pad layout in the notebook metadata for the template.
+    The background is chosen by --background, else the frontmatter's
+    `background:` key, else none (plain pages). Its PDF is copied next to
+    the notebook so LaTeX can find it.
+    """
+    pdf = resolve_background(background or nb.metadata.get("background") or DEFAULT_BACKGROUND)
+    calc_pad = build_calc_pad(pdf, nb.metadata, grid=grid)
+    if calc_pad is None:
+        nb.metadata.pop("calc_pad", None)
+    else:
+        nb.metadata["calc_pad"] = calc_pad
+    if pdf is not None:
+        destination = notebook_path.resolve().parent / pdf.name
+        if destination != pdf:
+            shutil.copy(pdf, destination)
 
 
 def run_jupytext(python_file_path: Path) -> None:
@@ -130,13 +149,21 @@ def main():
     parser.add_argument(
         "-b",
         "--background",
-        default="kpff_calc_pad_letter_vertical_no_grid.pdf",
-        help="Path to the pdf background you wish to use",
+        default=None,
+        help=(
+            "Background calc pad: a bundled name (e.g. kpff_calc_pad_letter_vertical_no_grid), a path "
+            "to a PDF (with a same-named .yaml layout beside it), or 'none'. Overrides the frontmatter's "
+            f"`background:` key. Default: {DEFAULT_BACKGROUND}"
+        ),
+    )
+
+    parser.add_argument(
+        "--grid",
+        action="store_true",
+        help="Overlay a labelled coordinate grid for positioning fields in a background's .yaml layout.",
     )
 
     args = parser.parse_args()
-
-    check_for_kpff_background()
 
     notebook_paths: list[Path] = []
     for notebook in args.notebooks:
@@ -156,6 +183,7 @@ def main():
                     # merge into notebook metadata
                     nb.metadata.update(meta)
                     break  # usually only one frontmatter block
+        apply_calc_pad(nb, notebook_path, args.background, args.grid)
         with open(notebook_path, "w", encoding="utf-8") as f:
             nbformat.write(nb, f)
 

@@ -114,49 +114,48 @@ override this.-=))
         ((* include 'fonts.tex.j2' *))
     \fi
 
+    % Calc-pad background and header fields. Built by export-notebook from
+    % templates/backgrounds/<name>.yaml and stored in nb.metadata.calc_pad.
+    ((*- set calc_pad = nb.metadata.get('calc_pad') *))
+    ((* if calc_pad *))
     \usepackage{eso-pic}
+    \usepackage{lastpage}
+    \usepackage{pgffor}
+    ((* if calc_pad.background *))
+    \pagestyle{empty}
     \AddToShipoutPictureBG{%
         \AtPageLowerLeft{%
-            \includegraphics[
-                width=\paperwidth,
-                height=\paperheight
-            ]{kpff_calc_pad_letter_vertical_no_grid.pdf}
+            \includegraphics[width=\paperwidth, height=\paperheight]{((( calc_pad.background )))}%
         }%
     }
-
-    \usepackage{lastpage}
-    \pagestyle{empty}
-
+    ((* endif *))
     \AddToShipoutPictureFG{%
         \AtPageUpperLeft{%
-            ((* if 'project' in nb.metadata *))
-            \put(258, -39){\small ((( nb.metadata.project )))}
-            ((* endif *))
-
-            ((* if 'location' in nb.metadata *))
-            \put(258, -58){\small ((( nb.metadata.location )))}
-            ((* endif *))
-
-            ((* if 'client' in nb.metadata *))
-            \put(258, -76.5){\small ((( nb.metadata.client )))}
-            ((* endif *))
-
-            ((* if 'title' in nb.metadata *))
-            \put(222,-94){\parbox{217pt}{\centering\small ((( nb.metadata.title )))}}
-            ((* endif *))
-
-            ((* if 'author' in nb.metadata *))
-            \put(467, -39){\small ((( nb.metadata.author.initials )))}
-            ((* endif *))
-
-            \put(467, -58){\small \today}
-            \put(517, -50){\parbox{72pt}{\centering\small \thepage{} of \pageref*{LastPage}}}
-
-            ((* if 'job_number' in nb.metadata *))
-            \put(517, -87){\parbox{72pt}{\centering\small ((( nb.metadata.job_number ))) }}
-            ((* endif *))
+            ((* for field in calc_pad.fields *))
+            ((( field )))%
+            ((* endfor *))
         }%
     }
+    ((* if calc_pad.grid *))
+    % Positioning aid (--grid): 10pt minor / 50pt major lines, labelled in
+    % the same top-left, y-down coordinates the layout YAML uses.
+    \AddToShipoutPictureFG{%
+        \AtPageUpperLeft{%
+            \color{red!25}\linethickness{0.1pt}%
+            \foreach \i in {0,10,...,1000}{\put(\i,0){\line(0,-1){1000}}\put(0,-\i){\line(1,0){1000}}}%
+            \color{red!70}\linethickness{0.3pt}%
+            \foreach \i in {0,50,...,1000}{%
+                \put(\i,0){\line(0,-1){1000}}\put(0,-\i){\line(1,0){1000}}%
+                \put(\i,-6){\makebox(0,0)[l]{\fontsize{5}{5}\selectfont\,\i}}%
+                \put(1,-\i){\makebox(0,0)[bl]{\fontsize{5}{5}\selectfont\i}}%
+            }%
+            \foreach \x in {100,200,...,1000}{\foreach \y in {100,200,...,1000}{%
+                \put(\x,-\y){\makebox(0,0)[bl]{\fontsize{4}{4}\selectfont\,\x,\y}}%
+            }}%
+        }%
+    }
+    ((* endif *))
+    ((* endif *))
 
 
     ((* endblock packages *))
@@ -270,7 +269,7 @@ override this.-=))
     % Document title
     ((* block title *))
     %((*- set nb_title = nb.metadata.get('title', '') or resources['metadata']['name'] -*))
-    ((* if 'title' in nb.metadata *))
+    ((* if nb.metadata.get('title') *))
     \title{\vspace{-0.5in}((( nb.metadata.title )))}
     ((* endif *))
     ((* endblock title *))
@@ -302,7 +301,8 @@ override this.-=))
       }
     % Slightly bigger margins than the latex defaults
     ((* block margins *))
-    \geometry{verbose,tmargin=1.42in,bmargin=0.45in,lmargin=0.75in,rmargin=0.42in}
+    ((*- set calc_pad = nb.metadata.get('calc_pad') or {} *))
+    \geometry{verbose,((( calc_pad.geometry or 'margin=1in' )))}
     ((* endblock margins *))
 
     ((* endblock commands *))
@@ -311,11 +311,19 @@ override this.-=))
 ((* block body *))
 \begin{document}
     ((* block predoc *))
-    ((* block maketitle *))\maketitle\vspace{-0.75in}((* endblock maketitle *))
+    ((* block maketitle *))
+    ((*- if nb.metadata.get('title') *))
+    % No title in the frontmatter -> no title block (\maketitle would error).
+    \maketitle
+    ((*- if (nb.metadata.get('calc_pad') or {}).background *))
+    \thispagestyle{empty}% \maketitle forces 'plain' (a page number) on its own page
+    ((*- endif *))
+    \vspace{-0.75in}
+    ((*- endif *))
+    ((* endblock maketitle *))
     ((* block abstract *))((* endblock abstract *))
     ((* block tableofcontents *))\tableofcontents \newpage((* endblock tableofcontents *))
     ((* endblock predoc *))
-    \thispagestyle{empty}
     ((( super() )))
 
     % Add a bibliography block to the postdoc
