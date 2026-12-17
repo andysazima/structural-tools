@@ -9,6 +9,8 @@ MN: Physical
 Pa: Physical
 kPa: Physical
 MPa: Physical
+tonne: Physical  # structural_mm environment only
+Nmm: Physical  # structural_mm environment only
 GPa: Physical
 Nm: Physical
 N_m: Physical

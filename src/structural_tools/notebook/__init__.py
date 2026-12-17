@@ -13,7 +13,11 @@ from .display import (
 )
 
 
-def initialize_notebook() -> None:
+def initialize_notebook(units_environment: str = "structural") -> None:
+    """Set the handcalcs options and plot style, and load a forallpeople units environment.
+
+    "structural_mm" displays every quantity in mm, tonne, s units (N, N·mm, MPa) with no auto-prefixing.
+    """
     set_option("custom_symbols", {"star": "^*", "__": ",", "plus": "+", "minus": "-"})
     set_option("greek_exclusions", ["psi"])
     set_option("display_precision", 4)
@@ -23,7 +27,7 @@ def initialize_notebook() -> None:
 
     set_plot_style()
 
-    units.environment(env_name="structural", top_level=True)
+    units.environment(env_name=units_environment, top_level=True)
 
 
 __all__ = [
