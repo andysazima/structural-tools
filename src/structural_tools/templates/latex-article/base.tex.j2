@@ -197,6 +197,8 @@ override this.-=))
     % extracted from the output of `pandoc -s`
     \providecommand{\tightlist}{%
       \setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+    % pandoc >= 3.2 wraps uncaptioned tables in \def\LTcaptype{none}
+    \makeatletter\@ifundefined{c@none}{\newcounter{none}}{}\makeatother
     \DefineVerbatimEnvironment{Highlighting}{Verbatim}{commandchars=\\\{\}}
     % Add ',fontsize=\small' for more characters per line
     \newenvironment{Shaded}{}{}
