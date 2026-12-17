@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import warnings
 from bisect import bisect_right
 from dataclasses import dataclass
 from enum import Enum
@@ -32,6 +33,9 @@ ASCE_LRFD_7_E_V = 1.0
 
 
 class SiteClass(Enum):
+    """ASCE 7 site classes. DEFAULT is the ASCE 7-22 Sec. 11.4.3 default (USGS envelope of C, CD and D) and is only
+    valid for ASCE 7-22 USGS lookups; the ASCE 7-16 default site class is D."""
+
     A = "A"
     B = "B"
     BC = "BC"
@@ -41,10 +45,12 @@ class SiteClass(Enum):
     DE = "DE"
     E = "E"
     F = "F"
+    DEFAULT = "DEFAULT"
 
     @property
     def severity(self):
         order = {
+            SiteClass.DEFAULT: 4,  # envelope of C, CD, D
             SiteClass.A: 1,
             SiteClass.B: 2,
             SiteClass.BC: 2.5,
@@ -150,6 +156,30 @@ F_V_TABLE_11_4_2: dict[SiteClass, dict[str, list[float]]] = {
     },
 }
 
+# Vertical coefficient C_v, ASCE 7-16 Table 11.9-1. Columns: Site Class B, C, and "D, E, F".
+# Verified against the C_v returned by the USGS asce7-16 web service (Site Class A is treated as B by USGS).
+C_V_TABLE_11_9_1: dict[str, list[float]] = {
+    "s_s": [0.2, 0.3, 0.6, 1.0, 2.0],
+    "B": [0.7, 0.8, 0.9, 0.9, 0.9],
+    "C": [0.7, 0.8, 1.0, 1.1, 1.3],
+    "D": [0.7, 0.9, 1.1, 1.3, 1.5],
+}
+
+# Table 11.9-1 column used for each site class. The ASCE 7-22 intermediate classes (BC, CD, DE, DEFAULT) are not in
+# the ASCE 7-16 table; they take the more severe neighbouring column. VERIFY against ASCE 7-22 Section 11.9.
+C_V_COLUMN: dict[SiteClass, str] = {
+    SiteClass.A: "B",
+    SiteClass.B: "B",
+    SiteClass.BC: "C",
+    SiteClass.C: "C",
+    SiteClass.CD: "D",
+    SiteClass.D: "D",
+    SiteClass.DE: "D",
+    SiteClass.E: "D",
+    SiteClass.F: "D",
+    SiteClass.DEFAULT: "D",
+}
+
 C_U_TABLE_12_8_1: dict[str, list[float]] = {
     "s_d1": [0.1, 0.15, 0.2, 0.3, 0.4],
     "c_u": [1.7, 1.6, 1.5, 1.4, 1.4],
@@ -201,31 +231,35 @@ def _interpolate_table(
     float
         Interpolated value.
     """
-    if np.isnan(y_values):
-        raise ValueError(
-            "You are trying to interpolate values that are NAN. This means you are in a regime of the table that does not have values according to ASCE. See the relevant table to see where values are not defined."
-        )
-
     if len(x_values) != len(y_values):
         raise ValueError("x_values and y_values must have equal length.")
 
     if sorted(x_values) != x_values:
         raise ValueError("x_values must be sorted ascending.")
 
+    undefined = ValueError(
+        f"The table has no value at x = {x} for this Site Class (NaN entry). This combination of spectral "
+        "response acceleration parameter and Site Class requires a site-specific ground motion hazard "
+        "analysis per ASCE 7-16 Section 11.4.8."
+    )
+
     # Clamp below table range
     if x <= x_values[0]:
+        if np.isnan(y_values[0]):
+            raise undefined
         return y_values[0]
 
     # Clamp above table range
     if x >= x_values[-1]:
+        if np.isnan(y_values[-1]):
+            raise undefined
         return y_values[-1]
 
     idx = bisect_right(x_values, x)
 
-    if y_values[idx - 1] is None or y_values[idx] is None:
-        raise ValueError(
-            "This combination of Spectral Response Acceleration Parameter and Site Class requires that you see ASCE 7-16 Section 11.4.8."
-        )
+    # Only the two bracketing entries matter; NaNs elsewhere in the row are fine
+    if np.isnan(y_values[idx - 1]) or np.isnan(y_values[idx]):
+        raise undefined
 
     return _linear_interpolate(
         x=x,
@@ -247,6 +281,13 @@ class SeismicParameters:
     Encapsulates seismic parameters for a given site and spectral response acceleration.
 
     Note that 0.001 degrees of latitude and longitude is on the order of about 100 meters, so you only need 3-4 decimals of precision for lat/long.
+
+    ASCE 7-22: latitude and longitude are required; all values come from the USGS asce7-22 web service.
+
+    ASCE 7-16: give either s_s and s_1, or latitude and longitude. With latitude and longitude, s_s, s_1, t_l and
+    c_v come from the USGS asce7-16 web service, and F_a, F_v, S_DS, S_D1, C_u and SDC are computed from the tables
+    in this module. The computed S_DS / S_D1 are cross-checked against the USGS values, and any USGS notes (e.g. "See
+    Section 11.4.8" where USGS gives no F_v) are kept in ``usgs_notes`` and raised as a warning.
     """
 
     site_class: SiteClass = SiteClass.D
@@ -261,8 +302,10 @@ class SeismicParameters:
 
     def __post_init__(self):
         self.i_e = SEISMIC_IMPORTANCE_FACTORS[self.risk_category]
+        self.site_data: dict | None = None
+        self.usgs_notes: list[str] = []
         if self.asce_code_version is ASCECodeVersion.ASCE_7_22:
-            if not self.latitude or not self.longitude:
+            if self.latitude is None or self.longitude is None:
                 raise ValueError(
                     "Supply Latitude and Longitude to the class constructor to obtain seismic parameters using the USGS API endpoint (same as ASCE Hazard Tool)"
                 )
@@ -279,11 +322,37 @@ class SeismicParameters:
             self.t_s = self.site_data["ts"]
             self.t_0 = self.site_data["t0"]
             self.c_v = self.site_data["cv"]
-        else:
-            if not self.s_s or self.s_1:
-                raise ValueError(
-                    "Supply s_1 and s_s to the class constructor to obtain seismic parameters using ASCE 7-16 Section 11."
+            self.c_v_source = "USGS asce7-22"
+            if self.c_v is None:
+                self.c_v = self._get_c_v_coefficient()
+                self.c_v_source = (
+                    f"ASCE 7-16 Table 11.9-1, column {C_V_COLUMN[self.site_class]} for Site Class "
+                    f"{self.site_class.value} (USGS asce7-22 gives no C_v) - verify against ASCE 7-22 Section 11.9"
                 )
+        else:
+            self.c_v = None
+            if self.site_class is SiteClass.DEFAULT:
+                raise ValueError("SiteClass.DEFAULT is an ASCE 7-22 option; the ASCE 7-16 default is Site Class D.")
+            if self.s_s is None or self.s_1 is None:
+                if self.latitude is None or self.longitude is None:
+                    raise ValueError(
+                        "Supply s_s and s_1, or latitude and longitude, to the class constructor to obtain seismic "
+                        "parameters using ASCE 7-16 Section 11."
+                    )
+                self.site_data = self.get_site_seismic_values()
+                self.s_s = self.site_data["ss"]
+                self.s_1 = self.site_data["s1"]
+                self.t_l = self.site_data["tl"]
+                self.c_v = self.site_data.get("cv")
+                self.usgs_notes = [
+                    f"{key.removesuffix('_note').upper()}: {self.site_data[key]}"
+                    for key in ("fa_note", "fv_note", "fpga_note")
+                    if self.site_data.get(key)
+                ]
+                if self.usgs_notes:
+                    warnings.warn(
+                        f"USGS ASCE 7-16 notes for this site: {'; '.join(self.usgs_notes)}", UserWarning, stacklevel=2
+                    )
             self.f_a = self._get_f_a_coefficient()
             self.f_v = self._get_f_v_coefficient()
 
@@ -293,13 +362,41 @@ class SeismicParameters:
             self.s_ds = 2 / 3 * self.s_ms
             self.s_d1 = 2 / 3 * self.s_m1
 
+            self.t_0 = 0.2 * self.s_d1 / self.s_ds
+            self.t_s = self.s_d1 / self.s_ds
+
             self.c_u = self._get_c_u_coefficient()
 
             self.sdc = self._get_seismic_design_category()
 
+            usgs_c_v = self.c_v
+            self.c_v = self._get_c_v_coefficient()
+            self.c_v_source = "ASCE 7-16 Table 11.9-1"
+            if usgs_c_v is not None and abs(usgs_c_v - self.c_v) > 0.01:
+                warnings.warn(
+                    f"C_v computed here ({self.c_v:.3f}) differs from USGS ({usgs_c_v:.3f}). Check Table 11.9-1.",
+                    UserWarning,
+                    stacklevel=2,
+                )
+
+            if self.site_data is not None:
+                self._check_against_usgs()
+
+    def _check_against_usgs(self, tol: float = 0.01) -> None:
+        """Warn if the table-computed S_DS / S_D1 differ from the USGS values (USGS rounds to ~0.01 g)."""
+        for name, ours, key in (("S_DS", self.s_ds, "sds"), ("S_D1", self.s_d1, "sd1")):
+            theirs = self.site_data.get(key)
+            if theirs is not None and abs(ours - theirs) > tol:
+                warnings.warn(
+                    f"{name} computed here ({ours:.3f}) differs from USGS ({theirs:.3f}). Check the F_a / F_v tables.",
+                    UserWarning,
+                    stacklevel=3,
+                )
+
     def get_site_seismic_values(self) -> dict:
+        edition = "asce7-22" if self.asce_code_version is ASCECodeVersion.ASCE_7_22 else "asce7-16"
         response = requests.get(
-            "https://earthquake.usgs.gov/ws/building-codes/asce7-22/calculate",
+            f"https://earthquake.usgs.gov/ws/building-codes/{edition}/calculate",
             params={
                 "latitude": self.latitude,
                 "longitude": self.longitude,
@@ -361,6 +458,21 @@ class SeismicParameters:
             x=self.s_1,
             x_values=table["s_1"],
             y_values=table["f_v"],
+        )
+
+    def _get_c_v_coefficient(self) -> float:
+        """
+        Compute C_v from ASCE 7-16 Table 11.9-1 (vertical spectrum coefficient), interpolating on S_S.
+
+        Returns
+        -------
+        float
+            Interpolated C_v coefficient.
+        """
+        return _interpolate_table(
+            x=self.s_s,
+            x_values=C_V_TABLE_11_9_1["s_s"],
+            y_values=C_V_TABLE_11_9_1[C_V_COLUMN[self.site_class]],
         )
 
     def _get_c_u_coefficient(self) -> float:
