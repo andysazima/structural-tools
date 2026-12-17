@@ -6,8 +6,11 @@ from collections import defaultdict
 from collections.abc import Callable
 from enum import Enum
 from math import isclose
+import shutil
+import subprocess
 
 import matplotlib.patheffects as pe
+from matplotlib import font_manager
 import matplotlib.pyplot as plt
 import numpy as np
 
@@ -32,7 +35,10 @@ RCPARAMS_DICT: dict = {
     "lines.linewidth": 1.8,
     "grid.alpha": 0.3,
     "font.family": "sans-serif",
-    "font.sans-serif": ["Calibri", "DejaVu Sans"],
+    # Same faces as the PDF templates: Helvetica Neue where installed (macOS),
+    # else TeX Gyre Heros, the Helvetica clone in TeX Live (registered by
+    # _register_tex_live_fonts).
+    "font.sans-serif": ["Helvetica Neue", "TeX Gyre Heros", "DejaVu Sans"],
     # "text.usetex": True,
 }
 
@@ -52,7 +58,30 @@ class UpAxis(Enum):
     Z = "Z"
 
 
+_TEX_LIVE_FONTS = (
+    "texgyreheros-regular.otf",
+    "texgyreheros-bold.otf",
+    "texgyreheros-italic.otf",
+    "texgyreheros-bolditalic.otf",
+)
+
+
+def _register_tex_live_fonts() -> None:
+    """Make TeX Live's TeX Gyre Heros visible to matplotlib (the Helvetica fallback).
+    No-op when TeX Live isn't installed; matplotlib then falls back to DejaVu Sans.
+    """
+    if shutil.which("kpsewhich") is None:
+        return
+    try:
+        result = subprocess.run(["kpsewhich", *_TEX_LIVE_FONTS], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return
+    for path in result.stdout.split():
+        font_manager.fontManager.addfont(path)
+
+
 def set_plot_style(rcParams_dict: dict | None = None, append_to_structural_tools_defaults: bool = True) -> None:
+    _register_tex_live_fonts()
     if rcParams_dict:
         if append_to_structural_tools_defaults:
             plt.rcParams.update(RCPARAMS_DICT)
