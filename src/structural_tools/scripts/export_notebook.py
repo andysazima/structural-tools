@@ -151,8 +151,9 @@ def main():
         "--background",
         default=None,
         help=(
-            "Background calc pad: a bundled name (e.g. kpff_calc_pad_letter_vertical_no_grid), a path "
-            "to a PDF (with a same-named .yaml layout beside it), or 'none'. Overrides the frontmatter's "
+            "Background calc pad: a name found in $STRUCTURAL_TOOLS_BACKGROUNDS or "
+            "~/.config/structural-tools/backgrounds, a path to a PDF (with a same-named .yaml layout "
+            "beside it), or 'none'. Overrides the frontmatter's "
             f"`background:` key. Default: {DEFAULT_BACKGROUND}"
         ),
     )

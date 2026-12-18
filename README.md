@@ -28,6 +28,7 @@ The goal of `structural_tools` is to provide reusable building blocks for common
 - Engineering calculation reports from step-by-step calculations
 - Automatic typesetting of variable names
 - Notebook-to-PDF workflows
+- Calc-pad backgrounds (letterhead PDF plus a YAML field layout), supplied by each user: see [`templates/backgrounds/README.md`](src/structural_tools/templates/backgrounds/README.md)
 
 ### Visualization
 

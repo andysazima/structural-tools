@@ -1,5 +1,6 @@
 """Calc-pad backgrounds: a PDF plus a YAML layout describing where text goes.
 
+Backgrounds are not shipped with the package: each user supplies their own.
 A background is a pair of files with the same stem, e.g.
 
     my_pad.pdf    the page drawn behind every page of the calc
@@ -22,6 +23,15 @@ labelled coordinate grid and read positions straight off the page):
         align: center           # ...aligned left | center | right
         size: footnotesize      # optional per-field size
 
+Named backgrounds are looked up, in order, in:
+
+    1. each folder in $STRUCTURAL_TOOLS_BACKGROUNDS (os.pathsep-separated)
+    2. ~/.config/structural-tools/backgrounds/
+    3. structural_tools/templates/backgrounds/ (git-ignored; handy for an
+       editable install)
+
+or pass a path to the PDF directly (`-b path/to/my_pad.pdf`).
+
 Placeholders resolve against the notebook's YAML frontmatter. Built-ins:
 `{page}`, `{pages}`, and `{date}` (today, unless frontmatter sets `date`).
 A field whose placeholders aren't all present in the frontmatter is
@@ -31,6 +41,7 @@ are LaTeX-escaped; literal text in the layout is passed through as LaTeX.
 
 from __future__ import annotations
 
+import os
 import re
 from collections.abc import Mapping
 from pathlib import Path
@@ -40,8 +51,10 @@ import yaml
 from nbconvert.filters import escape_latex
 
 BACKGROUND_DIR = Path(__file__).resolve().parents[1] / "templates" / "backgrounds"
+USER_BACKGROUND_DIR = Path.home() / ".config" / "structural-tools" / "backgrounds"
+BACKGROUND_DIRS_ENV = "STRUCTURAL_TOOLS_BACKGROUNDS"
 # Plain pages unless a background is asked for, e.g. with
-# `-b kpff_calc_pad_letter_vertical_no_grid` or `background:` in frontmatter.
+# `-b my_pad` or `background: my_pad` in frontmatter.
 DEFAULT_BACKGROUND = "none"
 
 _PLACEHOLDER = re.compile(r"\{([A-Za-z_][\w.]*)\}")
@@ -50,25 +63,37 @@ _BUILTINS = {"page": r"\thepage{}", "pages": r"\pageref*{LastPage}", "date": r"\
 _MARGIN_KEYS = {"top": "tmargin", "bottom": "bmargin", "left": "lmargin", "right": "rmargin"}
 
 
+def background_dirs() -> list[Path]:
+    """Folders searched for named backgrounds, highest priority first."""
+    env = os.environ.get(BACKGROUND_DIRS_ENV, "")
+    dirs = [Path(d).expanduser() for d in env.split(os.pathsep) if d.strip()]
+    return [*dirs, USER_BACKGROUND_DIR, BACKGROUND_DIR]
+
+
 def resolve_background(name_or_path: str) -> Path | None:
-    """Find a background PDF by bundled name or by path.
+    """Find a background PDF by name (see `background_dirs`) or by path.
     Args:
-        name_or_path: a bundled background name (with or without .pdf), a
-            path to a PDF, or "none" to disable the background.
+        name_or_path: a background name (with or without .pdf), a path to a
+            PDF, or "none" to disable the background.
     Returns:
         Path to the PDF, or None when disabled.
     """
     name_or_path = name_or_path.strip()
     if name_or_path.lower() == "none":
         return None
-    # Bundled first: the export copies the PDF next to the notebook, and that
-    # copy (which has no .yaml beside it) must not shadow the bundled one.
-    for candidate in (BACKGROUND_DIR / name_or_path, Path(name_or_path)):
+    # Named folders first: the export copies the PDF next to the notebook, and
+    # that copy (which has no .yaml beside it) must not shadow the original.
+    dirs = background_dirs()
+    for candidate in (*(d / name_or_path for d in dirs), Path(name_or_path).expanduser()):
         pdf = candidate.with_suffix(".pdf")
         if pdf.is_file():
             return pdf.resolve()
-    bundled = ", ".join(sorted(p.stem for p in BACKGROUND_DIR.glob("*.pdf")))
-    raise FileNotFoundError(f"background {name_or_path!r} not found (bundled: {bundled})")
+    available = ", ".join(sorted({p.stem for d in dirs if d.is_dir() for p in d.glob("*.pdf")})) or "none installed"
+    searched = ", ".join(str(d) for d in dirs)
+    raise FileNotFoundError(
+        f"background {name_or_path!r} not found (available: {available}). Put <name>.pdf and <name>.yaml "
+        f"in one of: {searched}, or pass a path to the PDF."
+    )
 
 
 def _lookup(metadata: Mapping[str, Any], dotted: str) -> Any:

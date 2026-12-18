@@ -228,3 +228,7 @@ __marimo__/
 
 # macOS
 .DS_Store
+
+# Calc-pad backgrounds are supplied by each user, not committed
+src/structural_tools/templates/backgrounds/*
+!src/structural_tools/templates/backgrounds/README.md
