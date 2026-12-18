@@ -1,6 +1,24 @@
 """Calculation tools for notebooks"""
 
+from math import floor, log10
+
 from structural_tools.typing import FloatLike
+
+
+def _format_check_number(value: FloatLike, sig_figs: int = 3) -> str:
+    """LaTeX for a check_value operand: sig_figs significant figures, fixed point for 0.001 <= |v| < 1e6
+    (3822 mm, not 3.82e+03 mm), trailing zeros dropped, with any unit set upright after a space."""
+    number = abs(float(value))
+    if number == 0 or 1e-3 <= number < 1e6:
+        decimals = 0 if number == 0 else max(0, sig_figs - 1 - floor(log10(number)))
+        spec = f".{decimals}f"
+    else:
+        spec = f".{sig_figs}g"
+    text = format(value, spec)
+    number_text, _, unit = text.partition(" ")
+    if "." in number_text and "e" not in number_text:
+        number_text = number_text.rstrip("0").rstrip(".")  # as .3g would: 1.00 -> 1
+    return rf"{number_text}\ \mathrm{{{unit}}}" if unit else number_text
 
 
 def check_value(value: FloatLike, check_value: FloatLike = 1.0, inequality: str = "leq"):
@@ -39,7 +57,7 @@ def check_value(value: FloatLike, check_value: FloatLike = 1.0, inequality: str 
                 operator = "="
             else:
                 operator = "\\neq"
-    return f"{value:.3g} {operator} {check_value:.3g} \\quad {outcome}"
+    return f"{_format_check_number(value)} {operator} {_format_check_number(check_value)} \\quad {outcome}"
 
 
 VALID_RETURN_UNITS_FEET = {"feet", "ft"}
